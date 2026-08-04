@@ -57,8 +57,15 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
 ## Runtime Compatibility
 
 - `src/main.js` now supports both table IDs: `#metadata-table` and `#metadataTable`.
-- Mock-data bootstrap is restricted to local development hosts only: `localhost`, `127.0.0.1`, `::1`, and `*.local`.
-- On non-local hosts (including production/live URLs), `src/main.js` skips bootstrap intentionally to preserve server-rendered live table data.
+- Runtime behavior is host-aware and split into two modes:
+  - Local mode (`localhost`, `127.0.0.1`, `::1`, `*.local`): mock-data table renderer and local persistence flow.
+  - Non-local mode (including production/live URLs): live-table inline editing over existing server-rendered rows.
+- In non-local mode, `src/main.js` does not render mock rows. Instead, it binds editable controls to existing `.edit_area` and `.metadata_option_display` nodes.
+- Live save routing in non-local mode:
+  - `data-attributename="status"` -> `Squiz_Matrix_API.setAssetStatus(...)`
+  - other `data-attributename` fields -> `Squiz_Matrix_API.setAttribute(...)`
+  - `data-metadatafieldid` fields -> `Squiz_Matrix_API.setMetadata(...)`
+- If `Squiz_Matrix_API` is unavailable, UI editing still opens but saves only update the current page view and do not persist to backend.
 - Startup is defensive: if required table nodes (`thead`/`tbody`) are missing, the script logs a warning and skips editor bootstrap instead of throwing runtime errors.
 - Optional UI controls are null-safe:
   - Search wiring is enabled only when both conditions are true: local-dev host and `#global-search` exists.

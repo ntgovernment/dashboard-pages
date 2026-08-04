@@ -104,94 +104,401 @@ const isLocalDevHost =
   LOCAL_DEV_HOSTS.has(window.location.hostname) ||
   window.location.hostname.endsWith(".local");
 
-if (isLocalDevHost && globalSearchInput) {
-  globalSearchInput.addEventListener("input", () => {
-    state.searchTerm = globalSearchInput.value.trim().toLowerCase();
+if (isLocalDevHost) {
+  if (globalSearchInput) {
+    globalSearchInput.addEventListener("input", () => {
+      state.searchTerm = globalSearchInput.value.trim().toLowerCase();
+      renderTable();
+    });
+  }
+
+  if (tableHead && tableBody) {
+    tableHead.addEventListener("click", (event) => {
+      const header = event.target.closest("th[data-key]");
+      if (!header) {
+        return;
+      }
+
+      const key = header.dataset.key;
+      if (state.sort.key === key) {
+        state.sort.direction = state.sort.direction === "asc" ? "desc" : "asc";
+      } else {
+        state.sort.key = key;
+        state.sort.direction = "asc";
+      }
+
+      renderTable();
+    });
+
+    tableBody.addEventListener("click", (event) => {
+      const action = event.target.closest("[data-action]");
+      if (!action) {
+        const cell = event.target.closest("td[data-row-id][data-key]");
+        if (!cell || cell.dataset.editable !== "true") {
+          return;
+        }
+        const rowId = Number(cell.dataset.rowId);
+        const key = cell.dataset.key;
+        state.activeEdit = { rowId, key };
+        renderTable();
+        focusFirstEditorControl(rowId, key);
+        return;
+      }
+
+      const rowId = Number(action.dataset.rowId);
+      const key = action.dataset.key;
+
+      if (action.dataset.action === "cancel") {
+        state.activeEdit = null;
+        renderTable();
+        return;
+      }
+
+      if (action.dataset.action === "save") {
+        handleSave(rowId, key);
+      }
+    });
+
+    tableBody.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && state.activeEdit) {
+        state.activeEdit = null;
+        renderTable();
+        return;
+      }
+
+      if (event.key === "Enter") {
+        const target = event.target;
+        const editor = target.closest(".inline-editor");
+        if (!editor) {
+          return;
+        }
+
+        if (target.matches("textarea")) {
+          return;
+        }
+
+        event.preventDefault();
+        const rowId = Number(editor.dataset.rowId);
+        const key = editor.dataset.key;
+        handleSave(rowId, key);
+      }
+    });
+
     renderTable();
+  } else {
+    console.warn(
+      "[metadata-editor] Skipping main.js bootstrap: table markup not found.",
+    );
+  }
+} else {
+  initLiveTableEditor();
+}
+
+function initLiveTableEditor() {
+  const editAreas = document.querySelectorAll(".edit_area");
+  const optionDisplays = document.querySelectorAll(".metadata_option_display");
+  if (!editAreas.length && !optionDisplays.length) {
+    console.warn("[metadata-editor] Skipping live editor bootstrap: no editable fields found.");
+    return;
+  }
+
+  const jsApi = createLiveJsApi();
+  if (!jsApi) {
+    console.warn("[metadata-editor] Squiz_Matrix_API unavailable. Saves will only update the current page view.");
+  }
+
+  document.querySelectorAll("select.metadata_options").forEach((selectNode) => {
+    selectNode.hidden = true;
+  });
+
+  [...editAreas, ...optionDisplays].forEach((node) => {
+    if (!node.hasAttribute("tabindex")) {
+      node.tabIndex = 0;
+    }
+    node.setAttribute("role", "button");
+  });
+
+  document.addEventListener("click", (event) => {
+    const saveBtn = event.target.closest("[data-live-action='save']");
+    if (saveBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const mode = saveBtn.dataset.liveMode;
+      if (mode === "text") {
+        handleLiveTextSave(saveBtn, jsApi);
+      } else if (mode === "select") {
+        handleLiveSelectSave(saveBtn, jsApi);
+      }
+      return;
+    }
+
+    const cancelBtn = event.target.closest("[data-live-action='cancel']");
+    if (cancelBtn) {
+      event.preventDefault();
+      event.stopPropagation();
+      const mode = cancelBtn.dataset.liveMode;
+      if (mode === "text") {
+        restoreLiveTextEditor(cancelBtn.closest(".edit_area"));
+      } else if (mode === "select") {
+        cancelLiveSelectEditor(cancelBtn);
+      }
+      return;
+    }
+
+    const editArea = event.target.closest(".edit_area");
+    if (editArea) {
+      activateLiveTextEditor(editArea);
+      return;
+    }
+
+    const display = event.target.closest(".metadata_option_display");
+    if (display) {
+      activateLiveSelectEditor(display);
+      return;
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+
+    if (event.key === "Enter" && target.matches(".edit_area, .metadata_option_display")) {
+      event.preventDefault();
+      if (target.matches(".edit_area")) {
+        activateLiveTextEditor(target);
+      } else {
+        activateLiveSelectEditor(target);
+      }
+      return;
+    }
+
+    if (event.key === "Escape") {
+      if (target.closest(".edit_area[data-live-editing='true']")) {
+        restoreLiveTextEditor(target.closest(".edit_area"));
+      }
+      if (target.closest(".live-select-editor")) {
+        cancelLiveSelectEditor(target);
+      }
+    }
   });
 }
 
-if (!isLocalDevHost) {
-  console.warn(
-    "[metadata-editor] Skipping main.js bootstrap on non-local host to preserve live data.",
-  );
-} else if (tableHead && tableBody) {
-  tableHead.addEventListener("click", (event) => {
-    const header = event.target.closest("th[data-key]");
-    if (!header) {
-      return;
-    }
+function createLiveJsApi() {
+  if (typeof window.Squiz_Matrix_API !== "function") {
+    return null;
+  }
 
-    const key = header.dataset.key;
-    if (state.sort.key === key) {
-      state.sort.direction = state.sort.direction === "asc" ? "desc" : "asc";
-    } else {
-      state.sort.key = key;
-      state.sort.direction = "asc";
-    }
+  const apiKey = window.METADATA_EDITOR_API_KEY || "9772315187";
+  try {
+    return new window.Squiz_Matrix_API({ key: apiKey });
+  } catch {
+    return null;
+  }
+}
 
-    renderTable();
-  });
+function activateLiveTextEditor(editArea) {
+  if (!editArea || editArea.dataset.liveEditing === "true") {
+    return;
+  }
 
-  tableBody.addEventListener("click", (event) => {
-    const action = event.target.closest("[data-action]");
-    if (!action) {
-      const cell = event.target.closest("td[data-row-id][data-key]");
-      if (!cell || cell.dataset.editable !== "true") {
-        return;
+  const originalText = editArea.textContent?.trim() ?? "";
+  editArea.dataset.liveEditing = "true";
+  editArea.dataset.originalValue = originalText;
+
+  const textarea = document.createElement("textarea");
+  textarea.className = "inline-textarea form-control";
+  textarea.value = originalText;
+
+  const actions = document.createElement("div");
+  actions.className = "editor-actions";
+  actions.innerHTML = `
+    <button type="button" class="ntgc-btn btn-sm ntgc-btn--secondary" data-live-action="save" data-live-mode="text">Save</button>
+    <button type="button" class="ntgc-btn btn-sm ntgc-btn--tertiary" data-live-action="cancel" data-live-mode="text">Cancel</button>
+  `;
+
+  editArea.replaceChildren(textarea, actions);
+  textarea.focus();
+  const end = textarea.value.length;
+  textarea.setSelectionRange(end, end);
+}
+
+function restoreLiveTextEditor(editArea, nextValue) {
+  if (!editArea) {
+    return;
+  }
+
+  const value =
+    typeof nextValue === "string" ? nextValue : (editArea.dataset.originalValue ?? "");
+  editArea.dataset.liveEditing = "false";
+  delete editArea.dataset.originalValue;
+  editArea.textContent = value;
+}
+
+function handleLiveTextSave(button, jsApi) {
+  const editArea = button.closest(".edit_area");
+  const row = editArea?.closest("tr[id]");
+  const textarea = editArea?.querySelector("textarea");
+  if (!editArea || !row || !textarea) {
+    return;
+  }
+
+  const assetId = row.id;
+  const attrName = editArea.dataset.attributename;
+  const fieldId = editArea.dataset.metadatafieldid;
+  const nextValue = textarea.value.trim();
+
+  persistLiveFieldUpdate(jsApi, { assetId, attrName, fieldId, value: nextValue })
+    .then(() => {
+      restoreLiveTextEditor(editArea, nextValue);
+      showToast("Saved.");
+    })
+    .catch((error) => {
+      showToast(error instanceof Error ? error.message : "Unable to save field.");
+    });
+}
+
+function activateLiveSelectEditor(displayNode) {
+  if (!displayNode) {
+    return;
+  }
+
+  const row = displayNode.closest("tr[id]");
+  const sourceSelect = displayNode.parentElement?.querySelector("select.metadata_options");
+  if (!row || !sourceSelect || sourceSelect.multiple) {
+    return;
+  }
+
+  const existing = displayNode.parentElement.querySelector(".live-select-editor");
+  if (existing) {
+    return;
+  }
+
+  const displayId = `${row.id}-${Date.now()}`;
+  displayNode.dataset.liveDisplayId = displayId;
+
+  const editor = document.createElement("div");
+  editor.className = "live-select-editor single-dropdown";
+  editor.dataset.liveDisplayId = displayId;
+
+  const select = sourceSelect.cloneNode(true);
+  select.classList.add("inline-select", "single-dropdown-select");
+  select.hidden = false;
+  select.value = sourceSelect.value;
+
+  const actions = document.createElement("div");
+  actions.className = "editor-actions single-dropdown-actions";
+  actions.innerHTML = `
+    <button type="button" class="ntgc-btn btn-sm ntgc-btn--secondary" data-live-action="save" data-live-mode="select">Save</button>
+    <button type="button" class="ntgc-btn btn-sm ntgc-btn--tertiary" data-live-action="cancel" data-live-mode="select">Cancel</button>
+  `;
+
+  editor.append(select, actions);
+  displayNode.insertAdjacentElement("afterend", editor);
+  select.focus();
+}
+
+function cancelLiveSelectEditor(target) {
+  const editor = target.closest(".live-select-editor");
+  if (editor) {
+    editor.remove();
+  }
+}
+
+function handleLiveSelectSave(button, jsApi) {
+  const editor = button.closest(".live-select-editor");
+  const select = editor?.querySelector("select");
+  if (!editor || !select) {
+    return;
+  }
+
+  const displayId = editor.dataset.liveDisplayId;
+  const display = document.querySelector(`.metadata_option_display[data-live-display-id='${displayId}']`);
+  const row = display?.closest("tr[id]");
+  const sourceSelect = display?.parentElement?.querySelector("select.metadata_options");
+  if (!display || !row || !sourceSelect) {
+    editor.remove();
+    return;
+  }
+
+  const value = select.value;
+  const attrName = sourceSelect.dataset.attributename;
+  const fieldId = sourceSelect.dataset.metadatafieldid;
+
+  persistLiveFieldUpdate(jsApi, {
+    assetId: row.id,
+    attrName,
+    fieldId,
+    value,
+  })
+    .then(() => {
+      sourceSelect.value = value;
+      const selectedLabel = select.options[select.selectedIndex]?.textContent?.trim() ?? value;
+      display.textContent = selectedLabel;
+      if (attrName === "status") {
+        display.dataset.status = selectedLabel.toLowerCase().replaceAll(" ", "-");
       }
-      const rowId = Number(cell.dataset.rowId);
-      const key = cell.dataset.key;
-      state.activeEdit = { rowId, key };
-      renderTable();
-      focusFirstEditorControl(rowId, key);
+      editor.remove();
+      showToast("Saved.");
+    })
+    .catch((error) => {
+      showToast(error instanceof Error ? error.message : "Unable to save field.");
+    });
+}
+
+function persistLiveFieldUpdate(jsApi, payload) {
+  const { assetId, attrName, fieldId, value } = payload;
+  if (!assetId) {
+    return Promise.reject(new Error("Missing asset ID."));
+  }
+
+  if (!jsApi) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve, reject) => {
+    const onError = (response) => {
+      const message =
+        (response && typeof response === "object" && (response.error || response.message)) ||
+        "Unable to save field.";
+      reject(new Error(String(message)));
+    };
+
+    if (attrName === "status") {
+      jsApi.setAssetStatus({
+        asset_id: assetId,
+        status: value,
+        dataCallback: resolve,
+        errorCallback: onError,
+      });
       return;
     }
 
-    const rowId = Number(action.dataset.rowId);
-    const key = action.dataset.key;
-
-    if (action.dataset.action === "cancel") {
-      state.activeEdit = null;
-      renderTable();
+    if (attrName) {
+      jsApi.setAttribute({
+        asset_id: assetId,
+        attr_name: attrName,
+        attr_val: value,
+        dataCallback: resolve,
+        errorCallback: onError,
+      });
       return;
     }
 
-    if (action.dataset.action === "save") {
-      handleSave(rowId, key);
+    if (fieldId) {
+      jsApi.setMetadata({
+        asset_id: assetId,
+        field_id: fieldId,
+        field_val: value,
+        dataCallback: resolve,
+        errorCallback: onError,
+      });
+      return;
     }
+
+    reject(new Error("No field mapping found for this cell."));
   });
-
-  tableBody.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && state.activeEdit) {
-      state.activeEdit = null;
-      renderTable();
-      return;
-    }
-
-    if (event.key === "Enter") {
-      const target = event.target;
-      const editor = target.closest(".inline-editor");
-      if (!editor) {
-        return;
-      }
-
-      if (target.matches("textarea")) {
-        return;
-      }
-
-      event.preventDefault();
-      const rowId = Number(editor.dataset.rowId);
-      const key = editor.dataset.key;
-      handleSave(rowId, key);
-    }
-  });
-
-  renderTable();
-} else {
-  console.warn(
-    "[metadata-editor] Skipping main.js bootstrap: table markup not found.",
-  );
 }
 
 function loadRows() {
