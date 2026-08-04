@@ -315,8 +315,8 @@ function renderEditorCell(row, field, value) {
       <div class="inline-editor" data-row-id="${row.id}" data-key="${field.key}">
         <select class="inline-select" data-input="value">${options}</select>
         <div class="editor-actions">
-          <button type="button" class="save" data-action="save" data-row-id="${row.id}" data-key="${field.key}">Save</button>
-          <button type="button" class="cancel" data-action="cancel" data-row-id="${row.id}" data-key="${field.key}">Cancel</button>
+          <button type="button" class="ntgc-btn btn-sm ntgc-btn--secondary save" data-action="save" data-row-id="${row.id}" data-key="${field.key}">Save</button>
+          <button type="button" class="ntgc-btn btn-sm ntgc-btn--tertiary cancel" data-action="cancel" data-row-id="${row.id}" data-key="${field.key}">Cancel</button>
         </div>
       </div>
     </td>`;
@@ -331,8 +331,8 @@ function renderEditorCell(row, field, value) {
     <div class="inline-editor" data-row-id="${row.id}" data-key="${field.key}">
       ${inputHtml}
       <div class="editor-actions">
-        <button type="button" class="save" data-action="save" data-row-id="${row.id}" data-key="${field.key}">Save</button>
-        <button type="button" class="cancel" data-action="cancel" data-row-id="${row.id}" data-key="${field.key}">Cancel</button>
+        <button type="button" class="ntgc-btn btn-sm ntgc-btn--secondary save" data-action="save" data-row-id="${row.id}" data-key="${field.key}">Save</button>
+        <button type="button" class="ntgc-btn btn-sm ntgc-btn--tertiary cancel" data-action="cancel" data-row-id="${row.id}" data-key="${field.key}">Cancel</button>
       </div>
       <p class="error-text" data-error-for="${field.key}" hidden></p>
     </div>

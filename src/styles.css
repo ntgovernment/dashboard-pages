@@ -155,7 +155,18 @@ tbody tr:hover {
 
 .editor-actions {
   display: flex;
-  gap: 0.5rem;
+  gap: 4px;
+}
+
+.ntgc-btn.ntgc-btn--secondary[data-action="save"] {
+  border-radius: 9999px;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.ntgc-btn.ntgc-btn--tertiary[data-action="cancel"] {
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
 }
 
 button {

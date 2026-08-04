@@ -63,6 +63,17 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
   - Toast messages display only when `#toast` exists (otherwise a warning is logged).
 - This allows the same script to be included on mixed templates without crashing pages that do not provide the full editor markup contract.
 
+## Button Style Alignment
+
+- Inline editor action buttons in `src/main.js` use the same class contract as the `eoi-metadata-editor` project:
+  - Save: `ntgc-btn btn-sm ntgc-btn--secondary` (+ `data-action="save"`)
+  - Cancel: `ntgc-btn btn-sm ntgc-btn--tertiary` (+ `data-action="cancel"`)
+- Local overrides in `src/styles.css` mirror the referenced editor button geometry:
+  - Action row spacing uses `gap: 4px`.
+  - Save button uses pill radius (`border-radius: 9999px`) and compact horizontal padding (`0.5rem`).
+  - Cancel button uses compact horizontal padding (`0.25rem`).
+- Event handling remains action-driven via `data-action` attributes (`save` / `cancel`), so styling changes do not affect behavior.
+
 ## Local Vendor Asset Notes
 
 - Vendor files added under `src/` are local copies intended for local integration/testing and Matrix snippet development.
