@@ -15,6 +15,13 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
 - `Dashboard-pages _ DET intranet.html`: Saved intranet page used as the main local preview target.
 - `src/main.js`: Client-side table rendering, inline editing, and local persistence.
 - `src/styles.css`: UI styles for the local editor.
+- `src/intranet-dev.js`: Local-only dev entry loaded on localhost for HMR-compatible overrides.
+- `src/intranet-dev.css`: Local-only CSS overrides (for example, suppressing external-link pseudo icons while developing).
+- `src/jquery-3.4.1.min.js`: Local vendor copy of jQuery used for Matrix snippet/local integration work.
+- `src/bootstrap.min.css`: Local vendor copy of Bootstrap CSS used by Matrix snippet/local integration work.
+- `src/datatables.lib.js`: Local vendor copy of DataTables and Bootstrap integration.
+- `src/jquery.editable.js`: Local vendor copy of jQuery editable plugin.
+- `src/update-metadata.js`: Local copy of Matrix `update-metadata.js` helper API script.
 - `matrix/html.html`: Table wrapper/body-copy markup for Matrix Page Contents.
 - `matrix/default-format.html`: TYPE FORMAT / DEFAULT FORMAT row template.
 - `matrix/design-css.html`: Design file CSS includes for Matrix (GitFileBridge-hosted assets).
@@ -41,6 +48,11 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
 	- Local dev module (`/src/intranet-dev.js`)
 	- Font Awesome kit: `https://kit.fontawesome.com/9bf658a5c7.js`
 - Local dev also suppresses external-link pseudo icons (`a.icon_external::after`) without changing production styles.
+
+## Local Vendor Asset Notes
+- Vendor files added under `src/` are local copies intended for local integration/testing and Matrix snippet development.
+- These files are not bundled by default unless imported or explicitly referenced by page/snippet markup.
+- Keep upstream/minified vendor files as-is when possible to simplify future updates and diffing.
 
 ## Notes
 - This first implementation uses a mock async persistence adapter and browser LocalStorage.
