@@ -1,0 +1,102 @@
+<div style="width: 100%">
+
+    <table id="metadataTable" class="table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Status</th>
+                <th>Page name</th>
+                <th>Search result page description</th>
+                <th>Content owner</th>
+                <th>URL</th>
+            </tr>
+        </thead>
+        <tbody>
+            %asset_listing%
+        </tbody>
+    </table>
+</div>
+
+<div class="results alert"></div>
+
+<!--TYPE FORMAT / DEFAULT FORMAT-->
+
+<tr id="%asset_assetid%" data-status="%asset_status_description%">
+
+    <!--@@ ID @@-->
+    <td class="bg-%asset_metadata_status%">
+        <a href="./?a=%asset_assetid%/_admin" target="_blank">%asset_assetid%</a>
+    </td>
+
+    <!--@@ Status @@-->
+    <script runat="server">
+        var currentstatus = "%asset_status_description%";
+        var statusMapping = { '1': 'Archive', '2': 'Under Construction', '16': 'Live', '64': 'Safe Editing' };
+        var statusCodeKey = '';
+        var currentLower = String(currentstatus).toLowerCase().trim();
+
+        Object.keys(statusMapping).forEach(function(code) {
+            var labelLower = String(statusMapping[code]).toLowerCase();
+            // Match code or label variants (e.g. Archive / Archived)
+            if (String(code).toLowerCase() === currentLower ||
+                labelLower === currentLower ||
+                (labelLower + 'd') === currentLower) {
+                statusCodeKey = String(statusMapping[code]).toLowerCase().replace(/ /g, '-');
+            }
+        });
+
+        var dataStatus = statusCodeKey ? ' data-status="' + statusCodeKey + '"' : '';
+        print('<td class="metadata-editor"' + dataStatus + ' style="background-color:%asset_status_colour%">');
+    </script>
+    <script runat="server">
+        var currentstatus = "%asset_status_description%";
+        var statusMapping = { '1': 'Archive', '2': 'Under Construction', '16': 'Live', '64': 'Safe Editing' };
+        var statusCodeKey = '';
+        var currentLower = String(currentstatus).toLowerCase().trim();
+
+        Object.keys(statusMapping).forEach(function(code) {
+            var labelLower = String(statusMapping[code]).toLowerCase();
+            if (String(code).toLowerCase() === currentLower ||
+                labelLower === currentLower ||
+                (labelLower + 'd') === currentLower) {
+                statusCodeKey = String(statusMapping[code]).toLowerCase().replace(/ /g, '-');
+            }
+        });
+
+        var dataStatus = statusCodeKey ? ' data-status="' + statusCodeKey + '"' : '';
+        print('<div class="metadata_option_display" data-label="status"' + dataStatus + '>' + currentstatus + '</div>');
+        print(makeStatusDropdown(currentstatus, 'status'));
+    </script>
+    </td>
+
+    <!--@@ Page Name @@-->
+    <td class="attribute-editor">
+        <div class="edit_area" data-attributename="name" data-label="page name">%asset_name%</div>
+    </td>
+
+    <!--@@ Search Result Page Description @@-->
+    <td class="metadata-editor">
+        <div class="edit_area" data-metadataFieldID="266108" data-label="search result page description">%asset_metadata_seo.description%</div>
+    </td>
+
+    <!--@@ Content Owner @@-->
+    <td class="metadata-editor">
+        <script runat="server">
+
+            // SET THESE TWO VARIABLES
+            var metadatafield = %globals_asset_assetid:266101^as_asset:asset_data%;
+            var currentvalue = "%asset_metadata_contacts.content-owners%";
+
+            // Creates a multi-select field based on metadata information.
+            print(makeMultiSelect(metadatafield, currentvalue, 'content owner'));
+            print(`<span class="d-none">${currentvalue}</span>`);
+
+        </script>
+    </td>
+
+    <!--@@ URL @@-->
+    <td class="attribute-editor">
+        <div class="edit_area" data-attributename="url" data-label="url">%asset_url%</div>
+    </td>
+
+</tr>
