@@ -22,7 +22,13 @@ const FIELD_CONFIG = [
     options: STATUS_OPTIONS,
     saveMode: "status",
   },
-  { key: "pageName", label: "Page name", editable: true, type: "text", required: true },
+  {
+    key: "pageName",
+    label: "Page name",
+    editable: true,
+    type: "text",
+    required: true,
+  },
   {
     key: "searchDescription",
     label: "Search result page description",
@@ -41,7 +47,14 @@ const FIELD_CONFIG = [
     options: CONTENT_OWNER_OPTIONS.map((value) => ({ value, label: value })),
     required: true,
   },
-  { key: "url", label: "URL", editable: true, type: "text", saveMode: "webPath", required: true },
+  {
+    key: "url",
+    label: "URL",
+    editable: true,
+    type: "text",
+    saveMode: "webPath",
+    required: true,
+  },
 ];
 
 const defaultRows = [
@@ -80,88 +93,97 @@ const state = {
   activeEdit: null,
 };
 
-const tableHead = document.querySelector("#metadata-table thead");
-const tableBody = document.querySelector("#metadata-table tbody");
+const tableRoot = document.querySelector("#metadata-table, #metadataTable");
+const tableHead = tableRoot?.querySelector("thead") ?? null;
+const tableBody = tableRoot?.querySelector("tbody") ?? null;
 const globalSearchInput = document.querySelector("#global-search");
 const toastNode = document.querySelector("#toast");
 
-globalSearchInput.addEventListener("input", () => {
-  state.searchTerm = globalSearchInput.value.trim().toLowerCase();
+if (globalSearchInput) {
+  globalSearchInput.addEventListener("input", () => {
+    state.searchTerm = globalSearchInput.value.trim().toLowerCase();
+    renderTable();
+  });
+}
+
+if (tableHead && tableBody) {
+  tableHead.addEventListener("click", (event) => {
+    const header = event.target.closest("th[data-key]");
+    if (!header) {
+      return;
+    }
+
+    const key = header.dataset.key;
+    if (state.sort.key === key) {
+      state.sort.direction = state.sort.direction === "asc" ? "desc" : "asc";
+    } else {
+      state.sort.key = key;
+      state.sort.direction = "asc";
+    }
+
+    renderTable();
+  });
+
+  tableBody.addEventListener("click", (event) => {
+    const action = event.target.closest("[data-action]");
+    if (!action) {
+      const cell = event.target.closest("td[data-row-id][data-key]");
+      if (!cell || cell.dataset.editable !== "true") {
+        return;
+      }
+      const rowId = Number(cell.dataset.rowId);
+      const key = cell.dataset.key;
+      state.activeEdit = { rowId, key };
+      renderTable();
+      focusFirstEditorControl(rowId, key);
+      return;
+    }
+
+    const rowId = Number(action.dataset.rowId);
+    const key = action.dataset.key;
+
+    if (action.dataset.action === "cancel") {
+      state.activeEdit = null;
+      renderTable();
+      return;
+    }
+
+    if (action.dataset.action === "save") {
+      handleSave(rowId, key);
+    }
+  });
+
+  tableBody.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.activeEdit) {
+      state.activeEdit = null;
+      renderTable();
+      return;
+    }
+
+    if (event.key === "Enter") {
+      const target = event.target;
+      const editor = target.closest(".inline-editor");
+      if (!editor) {
+        return;
+      }
+
+      if (target.matches("textarea")) {
+        return;
+      }
+
+      event.preventDefault();
+      const rowId = Number(editor.dataset.rowId);
+      const key = editor.dataset.key;
+      handleSave(rowId, key);
+    }
+  });
+
   renderTable();
-});
-
-tableHead.addEventListener("click", (event) => {
-  const header = event.target.closest("th[data-key]");
-  if (!header) {
-    return;
-  }
-
-  const key = header.dataset.key;
-  if (state.sort.key === key) {
-    state.sort.direction = state.sort.direction === "asc" ? "desc" : "asc";
-  } else {
-    state.sort.key = key;
-    state.sort.direction = "asc";
-  }
-
-  renderTable();
-});
-
-tableBody.addEventListener("click", (event) => {
-  const action = event.target.closest("[data-action]");
-  if (!action) {
-    const cell = event.target.closest("td[data-row-id][data-key]");
-    if (!cell || cell.dataset.editable !== "true") {
-      return;
-    }
-    const rowId = Number(cell.dataset.rowId);
-    const key = cell.dataset.key;
-    state.activeEdit = { rowId, key };
-    renderTable();
-    focusFirstEditorControl(rowId, key);
-    return;
-  }
-
-  const rowId = Number(action.dataset.rowId);
-  const key = action.dataset.key;
-
-  if (action.dataset.action === "cancel") {
-    state.activeEdit = null;
-    renderTable();
-    return;
-  }
-
-  if (action.dataset.action === "save") {
-    handleSave(rowId, key);
-  }
-});
-
-tableBody.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && state.activeEdit) {
-    state.activeEdit = null;
-    renderTable();
-    return;
-  }
-
-  if (event.key === "Enter") {
-    const target = event.target;
-    const editor = target.closest(".inline-editor");
-    if (!editor) {
-      return;
-    }
-
-    if (target.matches("textarea")) {
-      return;
-    }
-
-    event.preventDefault();
-    const rowId = Number(editor.dataset.rowId);
-    const key = editor.dataset.key;
-    handleSave(rowId, key);
-  }
-});
-
-renderTable();
+} else {
+  console.warn(
+    "[metadata-editor] Skipping main.js bootstrap: table markup not found.",
+  );
+}
 
 function loadRows() {
   const raw = localStorage.getItem(STORAGE_KEY);
@@ -185,6 +207,10 @@ function saveRows(rows) {
 }
 
 function renderTable() {
+  if (!tableHead || !tableBody) {
+    return;
+  }
+
   const headersHtml = FIELD_CONFIG.map((field) => {
     const isCurrent = state.sort.key === field.key;
     const sortState = isCurrent ? state.sort.direction : "none";
@@ -197,7 +223,9 @@ function renderTable() {
     .map((row) => {
       const cellsHtml = FIELD_CONFIG.map((field) => {
         const isEditing =
-          state.activeEdit && state.activeEdit.rowId === row.id && state.activeEdit.key === field.key;
+          state.activeEdit &&
+          state.activeEdit.rowId === row.id &&
+          state.activeEdit.key === field.key;
         const value = row[field.key];
 
         if (isEditing) {
@@ -214,7 +242,9 @@ function renderTable() {
     })
     .join("");
 
-  tableBody.innerHTML = rowsHtml || `<tr><td colspan="${FIELD_CONFIG.length}">No rows match your search.</td></tr>`;
+  tableBody.innerHTML =
+    rowsHtml ||
+    `<tr><td colspan="${FIELD_CONFIG.length}">No rows match your search.</td></tr>`;
 }
 
 function getVisibleRows() {
@@ -223,7 +253,9 @@ function getVisibleRows() {
       return true;
     }
 
-    const haystack = FIELD_CONFIG.map((field) => String(row[field.key] ?? "").toLowerCase()).join(" ");
+    const haystack = FIELD_CONFIG.map((field) =>
+      String(row[field.key] ?? "").toLowerCase(),
+    ).join(" ");
     return haystack.includes(state.searchTerm);
   });
 
@@ -318,7 +350,9 @@ async function handleSave(rowId, key) {
     return;
   }
 
-  const editor = tableBody.querySelector(`.inline-editor[data-row-id="${rowId}"][data-key="${key}"]`);
+  const editor = tableBody.querySelector(
+    `.inline-editor[data-row-id="${rowId}"][data-key="${key}"]`,
+  );
   if (!editor) {
     return;
   }
@@ -364,7 +398,9 @@ function validateField(field, value) {
   }
 
   if (field.key === "status") {
-    const allowed = new Set(STATUS_OPTIONS.map((option) => String(option.value)));
+    const allowed = new Set(
+      STATUS_OPTIONS.map((option) => String(option.value)),
+    );
     if (!allowed.has(String(value))) {
       return "Status is invalid.";
     }
@@ -439,11 +475,17 @@ function delay(ms) {
 }
 
 function findStatusLabel(value) {
-  const match = STATUS_OPTIONS.find((option) => String(option.value) === String(value));
+  const match = STATUS_OPTIONS.find(
+    (option) => String(option.value) === String(value),
+  );
   return match ? match.label : `Unknown (${value})`;
 }
 
 function focusFirstEditorControl(rowId, key) {
+  if (!tableBody) {
+    return;
+  }
+
   const selector = `.inline-editor[data-row-id="${rowId}"][data-key="${key}"] [data-input='value']`;
   const control = tableBody.querySelector(selector);
   if (!control) {
@@ -451,13 +493,21 @@ function focusFirstEditorControl(rowId, key) {
   }
 
   control.focus();
-  if (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) {
+  if (
+    control instanceof HTMLInputElement ||
+    control instanceof HTMLTextAreaElement
+  ) {
     const len = control.value.length;
     control.setSelectionRange(len, len);
   }
 }
 
 function showToast(message) {
+  if (!toastNode) {
+    console.warn(`[metadata-editor] ${message}`);
+    return;
+  }
+
   toastNode.textContent = message;
   toastNode.hidden = false;
   clearTimeout(showToast.timer);

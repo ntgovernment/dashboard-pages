@@ -54,6 +54,15 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
   - Font Awesome kit: `https://kit.fontawesome.com/9bf658a5c7.js`
 - Local dev also suppresses external-link pseudo icons (`a.icon_external::after`) without changing production styles.
 
+## Runtime Compatibility
+
+- `src/main.js` now supports both table IDs: `#metadata-table` and `#metadataTable`.
+- Startup is defensive: if required table nodes (`thead`/`tbody`) are missing, the script logs a warning and skips editor bootstrap instead of throwing runtime errors.
+- Optional UI controls are null-safe:
+  - Search wiring is enabled only when `#global-search` exists.
+  - Toast messages display only when `#toast` exists (otherwise a warning is logged).
+- This allows the same script to be included on mixed templates without crashing pages that do not provide the full editor markup contract.
+
 ## Local Vendor Asset Notes
 
 - Vendor files added under `src/` are local copies intended for local integration/testing and Matrix snippet development.
