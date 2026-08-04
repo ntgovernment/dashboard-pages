@@ -19,7 +19,8 @@ body {
   margin: 0;
   font-family: "Segoe UI", "Helvetica Neue", sans-serif;
   color: var(--ink);
-  background: radial-gradient(circle at 20% 0%, #e7f8f6 0, #f5f7fb 45%),
+  background:
+    radial-gradient(circle at 20% 0%, #e7f8f6 0, #f5f7fb 45%),
     linear-gradient(180deg, #f4f6fa 0%, #eef3f8 100%);
 }
 
@@ -86,10 +87,55 @@ button:focus {
   overflow: auto;
 }
 
-#metadata-table {
+#metadata-table,
+#metadataTable {
   width: 100%;
   border-collapse: collapse;
   min-width: 920px;
+}
+
+.dataTables_wrapper {
+  padding: 0.75rem;
+}
+
+.dataTables_filter {
+  margin-bottom: 0.75rem;
+}
+
+.dataTables_filter label,
+.dataTables_length label,
+.dataTables_info {
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.dataTables_filter input,
+.dataTables_length select {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.45rem 0.6rem;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.dataTables_paginate {
+  margin-top: 0.75rem;
+}
+
+.dataTables_paginate .paginate_button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.3rem 0.7rem;
+  margin-left: 0.35rem;
+  background: var(--panel);
+  color: var(--ink) !important;
+}
+
+.dataTables_paginate .paginate_button.current,
+.dataTables_paginate .paginate_button:hover {
+  background: color-mix(in srgb, var(--accent), white 88%) !important;
+  border-color: color-mix(in srgb, var(--accent), white 70%);
+  color: var(--accent) !important;
 }
 
 th,
@@ -105,20 +151,7 @@ th {
   letter-spacing: 0.05em;
   color: var(--ink-soft);
   background: #f9fbff;
-  cursor: pointer;
   user-select: none;
-}
-
-th[data-sort="none"]::after {
-  content: "";
-}
-
-th[data-sort="asc"]::after {
-  content: "  ▲";
-}
-
-th[data-sort="desc"]::after {
-  content: "  ▼";
 }
 
 tbody tr:hover {

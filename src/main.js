@@ -85,126 +85,148 @@ const defaultRows = [
 ];
 
 const STORAGE_KEY = "page-metadata-editor.rows.v1";
+const DATATABLE_SCRIPT_PATH = "/src/datatables.lib.js";
+const DATATABLE_SCRIPT_ID = "metadata-editor-datatables-script";
 
 const state = {
   rows: loadRows(),
-  searchTerm: "",
-  sort: { key: "id", direction: "asc" },
   activeEdit: null,
 };
 
-const tableRoot = document.querySelector("#metadata-table, #metadataTable");
-const tableHead = tableRoot?.querySelector("thead") ?? null;
-const tableBody = tableRoot?.querySelector("tbody") ?? null;
-const globalSearchInput = document.querySelector("#global-search");
-const toastNode = document.querySelector("#toast");
+let dataTableApi = null;
+let dataTableReadyPromise = null;
+let tableRoot = null;
+let tableHead = null;
+let tableBody = null;
+let globalSearchInput = null;
+let toastNode = null;
 
 const LOCAL_DEV_HOSTS = new Set(["", "localhost", "127.0.0.1", "::1"]);
 const isLocalDevHost =
   LOCAL_DEV_HOSTS.has(window.location.hostname) ||
   window.location.hostname.endsWith(".local");
 
-if (isLocalDevHost) {
-  if (globalSearchInput) {
-    globalSearchInput.addEventListener("input", () => {
-      state.searchTerm = globalSearchInput.value.trim().toLowerCase();
-      renderTable();
-    });
+startApp();
+
+function startApp() {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootstrap, { once: true });
+    return;
   }
 
-  if (tableHead && tableBody) {
-    tableHead.addEventListener("click", (event) => {
-      const header = event.target.closest("th[data-key]");
-      if (!header) {
-        return;
-      }
+  bootstrap();
+}
 
-      const key = header.dataset.key;
-      if (state.sort.key === key) {
-        state.sort.direction = state.sort.direction === "asc" ? "desc" : "asc";
-      } else {
-        state.sort.key = key;
-        state.sort.direction = "asc";
-      }
+function bootstrap() {
+  refreshDomReferences();
 
-      renderTable();
+  if (isLocalDevHost) {
+    initLocalTable().catch((error) => {
+      console.warn(
+        "[metadata-editor] Unable to initialize local DataTables.",
+        error,
+      );
     });
+    return;
+  }
 
-    tableBody.addEventListener("click", (event) => {
-      const action = event.target.closest("[data-action]");
-      if (!action) {
-        const cell = event.target.closest("td[data-row-id][data-key]");
-        if (!cell || cell.dataset.editable !== "true") {
-          return;
-        }
-        const rowId = Number(cell.dataset.rowId);
-        const key = cell.dataset.key;
-        state.activeEdit = { rowId, key };
-        renderTable();
-        focusFirstEditorControl(rowId, key);
-        return;
-      }
+  initLiveTableEditor().catch((error) => {
+    console.warn(
+      "[metadata-editor] Unable to initialize live DataTables.",
+      error,
+    );
+  });
+}
 
-      const rowId = Number(action.dataset.rowId);
-      const key = action.dataset.key;
+function refreshDomReferences() {
+  tableRoot = document.querySelector("#metadata-table, #metadataTable");
+  tableHead = tableRoot?.querySelector("thead") ?? null;
+  tableBody = tableRoot?.querySelector("tbody") ?? null;
+  globalSearchInput = document.querySelector("#global-search");
+  toastNode = document.querySelector("#toast");
+}
 
-      if (action.dataset.action === "cancel") {
-        state.activeEdit = null;
-        renderTable();
-        return;
-      }
-
-      if (action.dataset.action === "save") {
-        handleSave(rowId, key);
-      }
-    });
-
-    tableBody.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && state.activeEdit) {
-        state.activeEdit = null;
-        renderTable();
-        return;
-      }
-
-      if (event.key === "Enter") {
-        const target = event.target;
-        const editor = target.closest(".inline-editor");
-        if (!editor) {
-          return;
-        }
-
-        if (target.matches("textarea")) {
-          return;
-        }
-
-        event.preventDefault();
-        const rowId = Number(editor.dataset.rowId);
-        const key = editor.dataset.key;
-        handleSave(rowId, key);
-      }
-    });
-
-    renderTable();
-  } else {
+async function initLocalTable() {
+  if (!tableHead || !tableBody) {
     console.warn(
       "[metadata-editor] Skipping main.js bootstrap: table markup not found.",
     );
+    return;
   }
-} else {
-  initLiveTableEditor();
+
+  tableBody.addEventListener("click", (event) => {
+    const action = event.target.closest("[data-action]");
+    if (!action) {
+      const cell = event.target.closest("td[data-row-id][data-key]");
+      if (!cell || cell.dataset.editable !== "true") {
+        return;
+      }
+      const rowId = Number(cell.dataset.rowId);
+      const key = cell.dataset.key;
+      state.activeEdit = { rowId, key };
+      renderTable();
+      focusFirstEditorControl(rowId, key);
+      return;
+    }
+
+    const rowId = Number(action.dataset.rowId);
+    const key = action.dataset.key;
+
+    if (action.dataset.action === "cancel") {
+      state.activeEdit = null;
+      renderTable();
+      return;
+    }
+
+    if (action.dataset.action === "save") {
+      handleSave(rowId, key);
+    }
+  });
+
+  tableBody.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.activeEdit) {
+      state.activeEdit = null;
+      renderTable();
+      return;
+    }
+
+    if (event.key === "Enter") {
+      const target = event.target;
+      const editor = target.closest(".inline-editor");
+      if (!editor) {
+        return;
+      }
+
+      if (target.matches("textarea")) {
+        return;
+      }
+
+      event.preventDefault();
+      const rowId = Number(editor.dataset.rowId);
+      const key = editor.dataset.key;
+      handleSave(rowId, key);
+    }
+  });
+
+  await renderTable();
+  initGlobalSearchProxy();
 }
 
-function initLiveTableEditor() {
+async function initLiveTableEditor() {
   const editAreas = document.querySelectorAll(".edit_area");
   const optionDisplays = document.querySelectorAll(".metadata_option_display");
   if (!editAreas.length && !optionDisplays.length) {
-    console.warn("[metadata-editor] Skipping live editor bootstrap: no editable fields found.");
+    console.warn(
+      "[metadata-editor] Skipping live editor bootstrap: no editable fields found.",
+    );
     return;
   }
 
   const jsApi = createLiveJsApi();
   if (!jsApi) {
-    console.warn("[metadata-editor] Squiz_Matrix_API unavailable. Saves will only update the current page view.");
+    console.warn(
+      "[metadata-editor] Squiz_Matrix_API unavailable. Saves will only update the current page view.",
+    );
   }
 
   document.querySelectorAll("select.metadata_options").forEach((selectNode) => {
@@ -264,7 +286,10 @@ function initLiveTableEditor() {
       return;
     }
 
-    if (event.key === "Enter" && target.matches(".edit_area, .metadata_option_display")) {
+    if (
+      event.key === "Enter" &&
+      target.matches(".edit_area, .metadata_option_display")
+    ) {
       event.preventDefault();
       if (target.matches(".edit_area")) {
         activateLiveTextEditor(target);
@@ -283,6 +308,8 @@ function initLiveTableEditor() {
       }
     }
   });
+
+  await ensureDataTable();
 }
 
 function createLiveJsApi() {
@@ -330,7 +357,9 @@ function restoreLiveTextEditor(editArea, nextValue) {
   }
 
   const value =
-    typeof nextValue === "string" ? nextValue : (editArea.dataset.originalValue ?? "");
+    typeof nextValue === "string"
+      ? nextValue
+      : (editArea.dataset.originalValue ?? "");
   editArea.dataset.liveEditing = "false";
   delete editArea.dataset.originalValue;
   editArea.textContent = value;
@@ -349,13 +378,20 @@ function handleLiveTextSave(button, jsApi) {
   const fieldId = editArea.dataset.metadatafieldid;
   const nextValue = textarea.value.trim();
 
-  persistLiveFieldUpdate(jsApi, { assetId, attrName, fieldId, value: nextValue })
+  persistLiveFieldUpdate(jsApi, {
+    assetId,
+    attrName,
+    fieldId,
+    value: nextValue,
+  })
     .then(() => {
       restoreLiveTextEditor(editArea, nextValue);
       showToast("Saved.");
     })
     .catch((error) => {
-      showToast(error instanceof Error ? error.message : "Unable to save field.");
+      showToast(
+        error instanceof Error ? error.message : "Unable to save field.",
+      );
     });
 }
 
@@ -365,12 +401,16 @@ function activateLiveSelectEditor(displayNode) {
   }
 
   const row = displayNode.closest("tr[id]");
-  const sourceSelect = displayNode.parentElement?.querySelector("select.metadata_options");
+  const sourceSelect = displayNode.parentElement?.querySelector(
+    "select.metadata_options",
+  );
   if (!row || !sourceSelect || sourceSelect.multiple) {
     return;
   }
 
-  const existing = displayNode.parentElement.querySelector(".live-select-editor");
+  const existing = displayNode.parentElement.querySelector(
+    ".live-select-editor",
+  );
   if (existing) {
     return;
   }
@@ -414,9 +454,13 @@ function handleLiveSelectSave(button, jsApi) {
   }
 
   const displayId = editor.dataset.liveDisplayId;
-  const display = document.querySelector(`.metadata_option_display[data-live-display-id='${displayId}']`);
+  const display = document.querySelector(
+    `.metadata_option_display[data-live-display-id='${displayId}']`,
+  );
   const row = display?.closest("tr[id]");
-  const sourceSelect = display?.parentElement?.querySelector("select.metadata_options");
+  const sourceSelect = display?.parentElement?.querySelector(
+    "select.metadata_options",
+  );
   if (!display || !row || !sourceSelect) {
     editor.remove();
     return;
@@ -434,16 +478,21 @@ function handleLiveSelectSave(button, jsApi) {
   })
     .then(() => {
       sourceSelect.value = value;
-      const selectedLabel = select.options[select.selectedIndex]?.textContent?.trim() ?? value;
+      const selectedLabel =
+        select.options[select.selectedIndex]?.textContent?.trim() ?? value;
       display.textContent = selectedLabel;
       if (attrName === "status") {
-        display.dataset.status = selectedLabel.toLowerCase().replaceAll(" ", "-");
+        display.dataset.status = selectedLabel
+          .toLowerCase()
+          .replaceAll(" ", "-");
       }
       editor.remove();
       showToast("Saved.");
     })
     .catch((error) => {
-      showToast(error instanceof Error ? error.message : "Unable to save field.");
+      showToast(
+        error instanceof Error ? error.message : "Unable to save field.",
+      );
     });
 }
 
@@ -460,7 +509,9 @@ function persistLiveFieldUpdate(jsApi, payload) {
   return new Promise((resolve, reject) => {
     const onError = (response) => {
       const message =
-        (response && typeof response === "object" && (response.error || response.message)) ||
+        (response &&
+          typeof response === "object" &&
+          (response.error || response.message)) ||
         "Unable to save field.";
       reject(new Error(String(message)));
     };
@@ -522,20 +573,17 @@ function saveRows(rows) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
 }
 
-function renderTable() {
+async function renderTable() {
   if (!tableHead || !tableBody) {
     return;
   }
 
   const headersHtml = FIELD_CONFIG.map((field) => {
-    const isCurrent = state.sort.key === field.key;
-    const sortState = isCurrent ? state.sort.direction : "none";
-    return `<th data-key="${field.key}" data-sort="${sortState}">${escapeHtml(field.label)}</th>`;
+    return `<th>${escapeHtml(field.label)}</th>`;
   }).join("");
   tableHead.innerHTML = `<tr>${headersHtml}</tr>`;
 
-  const visibleRows = getVisibleRows();
-  const rowsHtml = visibleRows
+  const rowsHtml = state.rows
     .map((row) => {
       const cellsHtml = FIELD_CONFIG.map((field) => {
         const isEditing =
@@ -560,45 +608,9 @@ function renderTable() {
 
   tableBody.innerHTML =
     rowsHtml ||
-    `<tr><td colspan="${FIELD_CONFIG.length}">No rows match your search.</td></tr>`;
-}
+    `<tr><td colspan="${FIELD_CONFIG.length}">No rows available.</td></tr>`;
 
-function getVisibleRows() {
-  const filtered = state.rows.filter((row) => {
-    if (!state.searchTerm) {
-      return true;
-    }
-
-    const haystack = FIELD_CONFIG.map((field) =>
-      String(row[field.key] ?? "").toLowerCase(),
-    ).join(" ");
-    return haystack.includes(state.searchTerm);
-  });
-
-  const sorted = [...filtered].sort((a, b) => {
-    const key = state.sort.key;
-    const left = normalizeSortValue(a[key]);
-    const right = normalizeSortValue(b[key]);
-
-    if (left < right) {
-      return state.sort.direction === "asc" ? -1 : 1;
-    }
-
-    if (left > right) {
-      return state.sort.direction === "asc" ? 1 : -1;
-    }
-
-    return 0;
-  });
-
-  return sorted;
-}
-
-function normalizeSortValue(value) {
-  if (typeof value === "number") {
-    return value;
-  }
-  return String(value ?? "").toLowerCase();
+  await ensureDataTable();
 }
 
 function formatDisplayValue(field, value) {
@@ -701,11 +713,126 @@ async function handleSave(rowId, key) {
     row[key] = nextValue;
     saveRows(state.rows);
     state.activeEdit = null;
-    renderTable();
+    await renderTable();
     showToast(`Updated ${field.label}.`);
   } catch (error) {
     showToast(error instanceof Error ? error.message : "Unable to save field.");
   }
+}
+
+function initGlobalSearchProxy() {
+  if (!globalSearchInput) {
+    return;
+  }
+
+  globalSearchInput.addEventListener("input", () => {
+    if (!dataTableApi) {
+      return;
+    }
+
+    dataTableApi.search(globalSearchInput.value).draw();
+  });
+
+  if (dataTableApi) {
+    globalSearchInput.value = dataTableApi.search();
+  }
+}
+
+async function ensureDataTable() {
+  if (!tableRoot) {
+    return null;
+  }
+
+  await ensureDataTableAssets();
+
+  const jQueryRef = window.jQuery;
+  if (!jQueryRef?.fn?.DataTable) {
+    console.warn("[metadata-editor] DataTables plugin unavailable.");
+    return null;
+  }
+
+  if (dataTableApi) {
+    dataTableApi.destroy();
+    dataTableApi = null;
+  }
+
+  dataTableApi = jQueryRef(tableRoot).DataTable({
+    order: [[0, "asc"]],
+    paging: true,
+    info: true,
+    autoWidth: false,
+    dom: "ftip",
+    columnDefs: [
+      { targets: 0, type: "num" },
+      {
+        targets: [1, 2, 3, 4, 5],
+        render(data, type, row, meta) {
+          if (type !== "sort" && type !== "type") {
+            return data;
+          }
+
+          const cell = row?.[meta.col];
+          return extractSortableText(cell ?? data);
+        },
+      },
+    ],
+  });
+
+  if (globalSearchInput) {
+    dataTableApi.search(globalSearchInput.value).draw();
+  }
+
+  return dataTableApi;
+}
+
+function ensureDataTableAssets() {
+  if (window.jQuery?.fn?.DataTable) {
+    return Promise.resolve();
+  }
+
+  if (!dataTableReadyPromise) {
+    dataTableReadyPromise = loadDataTableScript();
+  }
+
+  return dataTableReadyPromise;
+}
+
+function loadDataTableScript() {
+  return new Promise((resolve, reject) => {
+    const existingScript = document.getElementById(DATATABLE_SCRIPT_ID);
+    if (existingScript) {
+      if (window.jQuery?.fn?.DataTable) {
+        resolve();
+        return;
+      }
+      existingScript.addEventListener("load", () => resolve(), { once: true });
+      existingScript.addEventListener(
+        "error",
+        () => reject(new Error("Failed to load DataTables script.")),
+        { once: true },
+      );
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.id = DATATABLE_SCRIPT_ID;
+    script.src = DATATABLE_SCRIPT_PATH;
+    script.addEventListener("load", () => resolve(), { once: true });
+    script.addEventListener(
+      "error",
+      () => reject(new Error("Failed to load DataTables script.")),
+      { once: true },
+    );
+    document.head.append(script);
+  });
+}
+
+function extractSortableText(value) {
+  const parser = document.createElement("template");
+  parser.innerHTML = String(value ?? "");
+  return (
+    parser.content.textContent?.replace(/\s+/g, " ").trim().toLowerCase() ?? ""
+  );
 }
 
 function validateField(field, value) {

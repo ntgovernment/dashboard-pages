@@ -15,7 +15,7 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
 
 - `index.html`: Vite root entry that redirects to the saved intranet HTML preview.
 - `Dashboard-pages _ DET intranet.html`: Saved intranet page used as the main local preview target.
-- `src/main.js`: Client-side table rendering, inline editing, and local persistence.
+- `src/main.js`: Client-side table rendering, DataTables sorting/filtering, inline editing, and local persistence.
 - `src/styles.css`: UI styles for the local editor.
 - `src/intranet-dev.js`: Local-only dev entry loaded on localhost for HMR-compatible overrides.
 - `src/intranet-dev.css`: Local-only CSS overrides (for example, suppressing external-link pseudo icons while developing).
@@ -27,7 +27,7 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
 - `matrix/html.html`: Table wrapper/body-copy markup for Matrix Page Contents.
 - `matrix/default-format.html`: TYPE FORMAT / DEFAULT FORMAT row template.
 - `matrix/design-css.html`: Design file CSS includes for Matrix (GitFileBridge-hosted assets).
-- `matrix/frontend-js.html`: Front-end JavaScript includes for Matrix.
+- `matrix/frontend-js.html`: Front-end JavaScript includes for Matrix, including the active `src/main.js` entry.
 - `matrix/server-js.html`: Server-side helper functions (`makeDropdown`, `makeMultiSelect`, `makeStatusDropdown`).
 
 ## Matrix Snippet Notes
@@ -51,6 +51,7 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
 - Local dev only (`localhost`/`127.0.0.1`) automatically loads:
   - Vite HMR client (`/@vite/client`)
   - Local dev module (`/src/intranet-dev.js`)
+  - Metadata editor runtime (`/src/main.js`, imported by `src/intranet-dev.js`)
   - Font Awesome kit: `https://kit.fontawesome.com/9bf658a5c7.js`
 - Local dev also suppresses external-link pseudo icons (`a.icon_external::after`) without changing production styles.
 
@@ -60,6 +61,8 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
 - Runtime behavior is host-aware and split into two modes:
   - Local mode (`localhost`, `127.0.0.1`, `::1`, `*.local`): mock-data table renderer and local persistence flow.
   - Non-local mode (including production/live URLs): live-table inline editing over existing server-rendered rows.
+- Sorting and filtering are now provided by DataTables in both modes.
+- App bootstrap is DOM-safe: `src/main.js` waits for `DOMContentLoaded` before querying table nodes.
 - In non-local mode, `src/main.js` does not render mock rows. Instead, it binds editable controls to existing `.edit_area` and `.metadata_option_display` nodes.
 - Live save routing in non-local mode:
   - `data-attributename="status"` -> `Squiz_Matrix_API.setAssetStatus(...)`
@@ -68,9 +71,20 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
 - If `Squiz_Matrix_API` is unavailable, UI editing still opens but saves only update the current page view and do not persist to backend.
 - Startup is defensive: if required table nodes (`thead`/`tbody`) are missing, the script logs a warning and skips editor bootstrap instead of throwing runtime errors.
 - Optional UI controls are null-safe:
-  - Search wiring is enabled only when both conditions are true: local-dev host and `#global-search` exists.
+  - If `#global-search` exists, it proxies into DataTables search in local-dev mode.
   - Toast messages display only when `#toast` exists (otherwise a warning is logged).
 - This allows the same script to be included on mixed templates without crashing pages that do not provide the full editor markup contract.
+
+## DataTables Behavior
+
+- `src/main.js` initializes DataTables with:
+  - Default order: first column (`ID`) ascending.
+  - Paging enabled.
+  - Table info enabled.
+  - DataTables layout `dom: "ftip"` (filter, table, info, pagination).
+- For sort/type operations on non-ID columns, HTML cell content is normalized to plain text before comparison.
+- If DataTables is not already present on the page, `src/main.js` attempts to load `src/datatables.lib.js` dynamically.
+- Matrix snippet usage remains explicit in `matrix/frontend-js.html`, which includes `src/datatables.lib.js` before `src/main.js`.
 
 ## Button Style Alignment
 
