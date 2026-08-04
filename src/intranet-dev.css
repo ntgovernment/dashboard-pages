@@ -1,0 +1,5 @@
+main a.icon_external::after,
+.ntgc-body a.icon_external::after {
+  content: none !important;
+  display: none !important;
+}

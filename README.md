@@ -11,7 +11,8 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
 - URL
 
 ## Project Structure
-- `index.html`: Vite app entry for the local metadata editor UI.
+- `index.html`: Vite root entry that redirects to the saved intranet HTML preview.
+- `Dashboard-pages _ DET intranet.html`: Saved intranet page used as the main local preview target.
 - `src/main.js`: Client-side table rendering, inline editing, and local persistence.
 - `src/styles.css`: UI styles for the local editor.
 - `matrix/html.html`: Table wrapper/body-copy markup for Matrix Page Contents.
@@ -30,6 +31,16 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
 - `npm run dev`
 - `npm run build`
 - `npm run preview`
+
+## Intranet HTML Local Dev (HMR)
+- Run `npm run dev`.
+- Open `http://localhost:5173/` (auto-redirects to the intranet HTML file).
+- Direct URL also works: `http://localhost:5173/Dashboard-pages%20_%20DET%20intranet.html`.
+- Local dev only (`localhost`/`127.0.0.1`) automatically loads:
+	- Vite HMR client (`/@vite/client`)
+	- Local dev module (`/src/intranet-dev.js`)
+	- Font Awesome kit: `https://kit.fontawesome.com/9bf658a5c7.js`
+- Local dev also suppresses external-link pseudo icons (`a.icon_external::after`) without changing production styles.
 
 ## Notes
 - This first implementation uses a mock async persistence adapter and browser LocalStorage.
