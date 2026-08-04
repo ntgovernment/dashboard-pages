@@ -57,9 +57,11 @@ Local-first metadata editor for page assets with inline editing in a sortable, s
 ## Runtime Compatibility
 
 - `src/main.js` now supports both table IDs: `#metadata-table` and `#metadataTable`.
+- Mock-data bootstrap is restricted to local development hosts only: `localhost`, `127.0.0.1`, `::1`, and `*.local`.
+- On non-local hosts (including production/live URLs), `src/main.js` skips bootstrap intentionally to preserve server-rendered live table data.
 - Startup is defensive: if required table nodes (`thead`/`tbody`) are missing, the script logs a warning and skips editor bootstrap instead of throwing runtime errors.
 - Optional UI controls are null-safe:
-  - Search wiring is enabled only when `#global-search` exists.
+  - Search wiring is enabled only when both conditions are true: local-dev host and `#global-search` exists.
   - Toast messages display only when `#toast` exists (otherwise a warning is logged).
 - This allows the same script to be included on mixed templates without crashing pages that do not provide the full editor markup contract.
 

@@ -99,14 +99,23 @@ const tableBody = tableRoot?.querySelector("tbody") ?? null;
 const globalSearchInput = document.querySelector("#global-search");
 const toastNode = document.querySelector("#toast");
 
-if (globalSearchInput) {
+const LOCAL_DEV_HOSTS = new Set(["", "localhost", "127.0.0.1", "::1"]);
+const isLocalDevHost =
+  LOCAL_DEV_HOSTS.has(window.location.hostname) ||
+  window.location.hostname.endsWith(".local");
+
+if (isLocalDevHost && globalSearchInput) {
   globalSearchInput.addEventListener("input", () => {
     state.searchTerm = globalSearchInput.value.trim().toLowerCase();
     renderTable();
   });
 }
 
-if (tableHead && tableBody) {
+if (!isLocalDevHost) {
+  console.warn(
+    "[metadata-editor] Skipping main.js bootstrap on non-local host to preserve live data.",
+  );
+} else if (tableHead && tableBody) {
   tableHead.addEventListener("click", (event) => {
     const header = event.target.closest("th[data-key]");
     if (!header) {
